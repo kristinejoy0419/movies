@@ -605,6 +605,26 @@
 
   const fmtDate = (d) => new Date(d + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
+  // ---------- top bar: circle the section you're in ----------
+  (function trackSection() {
+    const links = [...document.querySelectorAll("nav a[href^='#']")];
+    const secs = links.map((a) => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
+    let ticking = false;
+    const update = () => {
+      ticking = false;
+      const top = (document.querySelector(".top") || {}).offsetHeight || 0;
+      let cur = secs[0];
+      for (const s of secs) if (s.getBoundingClientRect().top <= top + 40) cur = s;
+      if (window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) cur = secs[secs.length - 1];
+      links.forEach((a) => a.classList.toggle("active", cur && a.getAttribute("href") === "#" + cur.id));
+    };
+    const queue = () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } };
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    window.addEventListener("hashchange", () => setTimeout(update, 50));
+    update();
+  })();
+
   // ---------- events ----------
   function catalogItem(k) { return window.CATALOG.find((m) => keyOf(m) === k); }
 

@@ -207,3 +207,8 @@ nav .tab-icon { width: 30px; height: 30px; vertical-align: -9px; margin-right: 2
 .season-note { color: var(--muted); font-weight: 600; }
 .season-note.hot { color: #ffd23f; font-weight: 700; }
 .async-slot { display: contents; }
+
+/* The section you're in: green ring around its icon, green name. */
+nav a .tab-icon { border-radius: 50%; transition: box-shadow .15s; }
+nav a.active { color: var(--accent); }
+nav a.active .tab-icon { box-shadow: 0 0 0 3px var(--accent); }
