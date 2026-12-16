@@ -159,7 +159,8 @@ window.CATALOG = [
   { title: "Nope", year: 2022, rating: "R", tags: ["horror", "sci-fi", "aliens", "thriller"], for: ["date", "kristine"] },
 ];
 
-// Kid-friendly-looking titles we skip on purpose because of sexual content or innuendo.
+// Titles we skip on purpose for the kids (sexual content, innuendo, suicide, Santa spoilers).
+// Anything listed here is also blocked from the live rows.
 // Shown in the Gremlins section so nobody wonders why they're missing.
 window.SKIPPED_FOR_KIDS = [
   { title: "Gremlins", year: 1984, why: "Sexual content, and a character says there's no Santa." },
@@ -177,6 +178,7 @@ window.SKIPPED_FOR_KIDS = [
   { title: "The Goonies", year: 1985, why: "Crude sexual jokes." },
   { title: "Pirates of the Caribbean", year: 2003, why: "Brothel scenes and innuendo." },
   { title: "Fright Night", year: 1985, why: "Sexual content." },
+  { title: "Clayface", year: 2026, why: "Sexual content." },
 ];
 
 // The kids' starting watch history, from Kristine's notes.
