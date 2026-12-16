@@ -175,23 +175,51 @@ window.TMDB = (() => {
       .replace(/^Peacock Premium.*$/i, "Peacock").replace(/^HBO Max$/i, "Max");
   }
 
-  // Kids: any rating is fine, but nothing with sexual content, suicide or self-harm. TMDB has no content
-  // descriptors, so we skip romance and anything whose TMDB keywords mention sex/nudity.
-  const SEXUAL = /\b(sex|sexual|sexuality|sexy|nudity|nude|naked|erotic|erotica|seduc\w*|prostitut\w*|stripper|strip club|brothel|adultery|affair|infidelity|lust|orgy|threesome|one[- ]night stand|virgin\w*|lingerie|softcore|incest|rape|escort|gigolo|porn\w*|bdsm|fetish|swinger\w*)\b/i;
+  // Kids: gore and scares are fine, but nothing with sexual content, suicide or self-harm, or Santa spoilers.
+  // TMDB has no reliable content descriptors, so a title has to pass every check below:
+  //  1. not on the blocked list and not a romance;
+  //  2. no red-flag words in its TMDB keywords, summary, tagline, or any country's rating descriptors;
+  //  3. not rated R, NC-17 or TV-MA unless it's been hand-checked (the catalog or the kids' watched list).
+  //     Those ratings are where sexual content lives, and the free data can't tell us whether a given
+  //     R movie has it (Clayface slipped through that way: its keywords are all body horror).
+  const SEXUAL = /\b(sex|sexual\w*|sexy|sexo|nudity|nude|nudez|naked|topless|erotic\w*|seduc\w*|prostitut\w*|sex worker|call girl|hooker|stripper|strip club|brothel|adultery|affair|infidelity|cheating|mistress|lover|lovers|lust\w*|orgy|threesome|one[- ]night stand|hook[- ]?up|virgin\w*|lingerie|softcore|incest|rape\w*|molest\w*|escort|gigolo|porn\w*|bdsm|kink\w*|fetish|swinger\w*|sexploitation|polyamor\w*|romance|romantic|love scene)\b/i;
   const ROMANCE = 10749;
+  const ADULT_RATINGS = new Set(["R", "NC-17", "X", "TV-MA", "NR-17"]);
   const clean = new Map();
   // Also no suicide, self-harm or Santa spoilers for the kids.
   const SELF_HARM = /\b(santa claus myth|no santa|santa (is|isn't) real|suicid\w*|self[- ]?harm|self[- ]?mutilation|cutting|overdose|hanging|jumping to death|kamikaze)\b/i;
-  const KID_BLOCKED_TITLES = new Set(["buddy", "godzilla minus zero"]); // Minus Zero: sequel to Minus One (kamikaze / suicide themes)
-  async function isKidSafe(id, media = "movie") {
-    const k = media + id;
+  const KID_BLOCKED_TITLES = new Set([
+    "buddy", "godzilla minus zero", // Minus Zero: sequel to Minus One (kamikaze / suicide themes)
+    ...(window.SKIPPED_FOR_KIDS || []).map((s) => s.title.toLowerCase()),
+  ]);
+  // Hand-checked titles: kid picks in the catalog and what the kids have already watched.
+  function kidApproved(title) {
+    const t = title.toLowerCase();
+    if ((window.CATALOG || []).some((c) => c.title.toLowerCase() === t && (c.for || []).some((f) => f === "jordan" || f === "tegan"))) return true;
+    const seed = window.SEED_WATCHED || {};
+    return [...(seed.jordan || []), ...(seed.tegan || [])].some((w) => (Array.isArray(w) ? w[0] : w).toLowerCase() === t);
+  }
+  async function isKidSafe(m) {
+    const media = m.mediaType === "tv" ? "tv" : "movie";
+    const k = media + m.tmdbId;
     if (!clean.has(k)) {
-      clean.set(k, get(`/${media}/${id}/keywords`).then((d) => !(d.keywords || d.results || []).some((x) => SEXUAL.test(x.name) || SELF_HARM.test(x.name))).catch(() => false));
+      clean.set(k, get(`/${media}/${m.tmdbId}`, { append_to_response: "keywords," + (media === "tv" ? "content_ratings" : "release_dates") }).then((d) => {
+        const words = (d.keywords?.keywords || d.keywords?.results || []).map((x) => x.name);
+        const ratings = media === "tv"
+          ? (d.content_ratings?.results || []).map((r) => ({ c: r.iso_3166_1, rating: r.rating, descriptors: r.descriptors || [] }))
+          : (d.release_dates?.results || []).flatMap((r) => (r.release_dates || []).map((x) => ({ c: r.iso_3166_1, rating: x.certification, descriptors: x.descriptors || [] })));
+        const tags = [...words, ...ratings.flatMap((r) => r.descriptors)];
+        const blurb = `${d.overview || ""} ${d.tagline || ""}`;
+        if (tags.some((t) => SEXUAL.test(t) || SELF_HARM.test(t)) || SEXUAL.test(blurb) || /\bsuicid\w*|self[- ]?harm/i.test(blurb)) return false;
+        const us = ratings.filter((r) => r.c === REGION && r.rating).map((r) => r.rating.toUpperCase());
+        if (us.some((r) => ADULT_RATINGS.has(r)) && !kidApproved(d.title || d.name || m.title)) return false;
+        return true;
+      }).catch(() => false));
     }
     return clean.get(k);
   }
   async function kidFilter(list) {
-    const ok = await Promise.all(list.map((m) => !KID_BLOCKED_TITLES.has(m.title.toLowerCase()) && !(m.genreIds || []).includes(ROMANCE) && isKidSafe(m.tmdbId, m.mediaType)));
+    const ok = await Promise.all(list.map((m) => !KID_BLOCKED_TITLES.has(m.title.toLowerCase()) && !(m.genreIds || []).includes(ROMANCE) && isKidSafe(m)));
     return list.filter((_, i) => ok[i]);
   }
 
@@ -212,9 +240,7 @@ window.TMDB = (() => {
       with_watch_providers: (services.length ? services : SERVICES.map((s) => s.id)).join("|"),
     });
     const results = list(await get("/discover/movie", params));
-    if (!kids) return results;
-    const ok = await Promise.all(results.map((m) => !KID_BLOCKED_TITLES.has(m.title.toLowerCase()) && isKidSafe(m.tmdbId)));
-    return results.filter((_, i) => ok[i]);
+    return kids ? kidFilter(results) : results;
   }
 
   // TV shows with episodes airing lately (new shows and new seasons), skipping news, reality, talk, soaps and kids' TV.
